@@ -445,7 +445,7 @@ Legacy tools remain for compatibility:
 1. Create a subclass of `BaseLoader` in `transaction_tracker/loaders/YourBank.py`.
 2. Implement `load(self, file_path, include_payments=False)` to yield `Transaction`.
 3. Register it in `config.yaml` under `bank_loaders`.
-4. For Wealthsimple credit card CSVs, Budgify also recognizes raw exports named like `credit-card-statement-transactions-2026-05-01.csv` and normalized files named like `ws-05-2026.csv`.
+4. For Wealthsimple credit card CSVs, Budgify also recognizes raw exports named like `credit-card-statement-transactions-2026-05-01.csv` and normalized files named like `ws-05-2026.csv`. Transaction history exports named `ws-ytd.csv` (or a filename containing `wealthsimple`) use the same importer. The history export uses `transaction_type` and `merchant` instead of `type` and `details`, and its cash-flow amounts are converted to Budgify’s expense-positive convention. Status and other extra columns are ignored.
 
 ### Add a new output format
 

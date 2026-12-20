@@ -37,17 +37,11 @@ class WealthsimpleLoader(BaseLoader):
     """
     Loader for Wealthsimple credit card CSV statements.
 
-    Expected headers:
-      - transaction_date
-      - post_date
-      - type
-      - details
-      - amount
-      - currency
+    Accepts statement and transaction-history CSV exports using column aliases.
 
     The loader is intentionally compact: it preserves the statement type as the
     description, uses the statement details as the merchant, and keeps the raw
-    signed amount from the CSV.
+    signed amount in Budgify’s expense-positive convention.
     """
 
     REQUIRED_COLUMNS = {
@@ -57,6 +51,12 @@ class WealthsimpleLoader(BaseLoader):
         "amount",
     }
 
+    COLUMN_ALIASES = {
+        "transaction_type": "type",
+        "merchant": "details",
+    }
+    AMOUNT_MULTIPLIERS = {"type": 1, "transaction_type": -1}
+
     PAYMENT_TYPES = {
         "payment",
         "payment settled",
@@ -64,12 +64,21 @@ class WealthsimpleLoader(BaseLoader):
     }
 
     def load(self, file_path, include_payments=False):
-        with open(file_path, newline="", encoding="utf-8") as f:
+        with open(file_path, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             if not reader.fieldnames:
                 raise RuntimeError(f"Missing header row in {file_path}")
 
-            cols = {str(name).strip().lower() for name in reader.fieldnames}
+            headers = [name.strip().lower() for name in reader.fieldnames]
+            amount_multiplier = next(
+                (self.AMOUNT_MULTIPLIERS[name] for name in headers
+                 if name in self.AMOUNT_MULTIPLIERS),
+                1,
+            )
+            reader.fieldnames = [
+                self.COLUMN_ALIASES.get(name, name) for name in headers
+            ]
+            cols = set(reader.fieldnames)
             missing = sorted(self.REQUIRED_COLUMNS - cols)
             if missing:
                 raise RuntimeError(
@@ -93,7 +102,7 @@ class WealthsimpleLoader(BaseLoader):
                 if not amt_raw:
                     continue
                 try:
-                    amount = float(amt_raw)
+                    amount = float(amt_raw) * amount_multiplier
                 except ValueError as exc:
                     raise ValueError(
                         f"Could not parse amount '{amt_raw}' in {file_path}"

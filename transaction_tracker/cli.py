@@ -13,7 +13,7 @@ from transaction_tracker.ai import generate_report
 from transaction_tracker.database import append_transactions
 
 _WEALTHSIMPLE_RAW_RX = re.compile(r"^credit-card-statement-transactions-\d{4}-\d{2}-\d{2}\.csv$", re.I)
-_WEALTHSIMPLE_NORMALIZED_RX = re.compile(r"^ws-\d{2}-\d{4}\.csv$", re.I)
+_WEALTHSIMPLE_NORMALIZED_RX = re.compile(r"^ws-(?:\d{2}-\d{4}|ytd)\.csv$", re.I)
 
 
 def _detect_loader_name(filename: str, loaders: dict[str, str]) -> str | None:

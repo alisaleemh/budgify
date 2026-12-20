@@ -39,9 +39,8 @@ class WealthsimpleLoader(BaseLoader):
 
     Accepts statement and transaction-history CSV exports using column aliases.
 
-    The loader is intentionally compact: it preserves the statement type as the
-    description, uses the statement details as the merchant, and keeps the raw
-    signed amount in Budgify’s expense-positive convention.
+    Merchant names and refund lifecycle entries are normalized so overlapping
+    exports produce identical transactions in the expense-positive convention.
     """
 
     REQUIRED_COLUMNS = {
@@ -85,6 +84,7 @@ class WealthsimpleLoader(BaseLoader):
                     f"Missing required column(s) {', '.join(missing)} in {file_path}"
                 )
 
+            refunds: dict[tuple, float] = {}
             for row in reader:
                 raw_date = str(row.get("transaction_date", "")).strip()
                 if not raw_date:
@@ -109,7 +109,7 @@ class WealthsimpleLoader(BaseLoader):
                     ) from exc
 
                 description = tx_type or details
-                merchant = details or tx_type or description
+                merchant = " ".join((details or tx_type or description).split()).upper()
                 tx = Transaction(
                     date=tx_date,
                     description=description,
@@ -123,4 +123,14 @@ class WealthsimpleLoader(BaseLoader):
                 if include_payments and is_payment and tx.amount >= 0:
                     raise RuntimeError(f"Wealthsimple payment not negative: {tx}")
 
+                if description.lower() in {"refund initiated", "refund settled", "refund"}:
+                    key = (tx.date, tx.merchant, abs(tx.amount))
+                    refunds[key] = refunds.get(key, 0.0) + tx.amount
+                    continue
+
                 yield tx
+
+            for (date, merchant, _), amount in refunds.items():
+                amount = round(amount, 2)
+                if amount:
+                    yield Transaction(date=date, description="Refund", merchant=merchant, amount=amount)
